@@ -18,7 +18,8 @@ npm run build    # 型チェック + 本番ビルド
 
 ## 環境変数
 
-`.env.example` をコピーして `.env` を作成し、Google Cloud側で発行した値を設定する(詳細は開発時のセットアップ手順を参照)。
+`.env.example` をコピーして `.env` を作成し、Google Cloud側で発行した値を設定する。
+発行手順は [docs/google-cloud-setup.md](docs/google-cloud-setup.md) を参照。
 
 ```bash
 cp .env.example .env
