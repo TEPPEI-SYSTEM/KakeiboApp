@@ -50,11 +50,20 @@ Google Sheets / Drive / Cloud Vision APIを呼び出す構成のため、以下�
 
 ## 6. GitHubリポジトリ + Pages
 
-1. GitHubで新規リポジトリを作成(publicまたはprivate。GitHub Pagesはどちらでも利用可)
+1. GitHubで新規リポジトリを **Public** で作成
+   (GitHub PagesはFreeプランではPublicリポジトリのみ対応のため。
+   ソースコードは公開されるが、APIキーや家計簿データはリポジトリに含まれない
+   ―― APIキーはリファラー制限、データへのアクセス制御はGoogle Sheets/Driveの
+   共有設定側で行う構成のため、Publicで問題ない)
+   既にPrivateで作成済みの場合は Settings → General → Danger Zone →
+   Change visibility → Public で変更する
 2. ローカルの `E:\KakeiboApp` を作成したリポジトリにpush
 3. リポジトリの Settings → Pages → Source を「GitHub Actions」に設定
-4. Settings → Secrets and variables → Actions で以下を登録
-   (`.github/workflows/deploy.yml` がビルド時に使用):
+4. Settings → Secrets and variables → Actions →「Secrets」タブの
+   **Repository secrets**(Environment secretsではない)に以下を登録
+   (`.github/workflows/deploy.yml` の `build` ジョブがビルド時に使用する。
+   `build` ジョブはEnvironmentを指定していないため、Environment secretsに
+   登録しても参照できない点に注意):
    - `VITE_GOOGLE_CLIENT_ID`
    - `VITE_VISION_API_KEY`
    - `VITE_SPREADSHEET_ID`
