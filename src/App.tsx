@@ -1,4 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext'
+import AuthGate from './auth/AuthGate'
 import Layout from './Layout'
 import DashboardPage from './features/dashboard/DashboardPage'
 import ReceiptCapturePage from './features/receipt-capture/ReceiptCapturePage'
@@ -9,17 +11,21 @@ import './App.css'
 
 function App() {
   return (
-    <BrowserRouter basename={import.meta.env.BASE_URL}>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="capture" element={<ReceiptCapturePage />} />
-          <Route path="entry" element={<ManualEntryPage />} />
-          <Route path="transactions" element={<TransactionsPage />} />
-          <Route path="settings" element={<SettingsPage />} />
-        </Route>
-      </Routes>
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
+        <AuthGate>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route index element={<DashboardPage />} />
+              <Route path="capture" element={<ReceiptCapturePage />} />
+              <Route path="entry" element={<ManualEntryPage />} />
+              <Route path="transactions" element={<TransactionsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+          </Routes>
+        </AuthGate>
+      </BrowserRouter>
+    </AuthProvider>
   )
 }
 
