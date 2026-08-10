@@ -129,3 +129,35 @@
 .btn-primary:disabled {
   opacity: 0.6;
 }
+
+.item-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.item-row input,
+.item-row select {
+  font-size: 14px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  min-width: 0;
+}
+
+.item-remove {
+  border: none;
+  background: none;
+  color: var(--expense);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.item-remove:disabled {
+  opacity: 0.3;
+  cursor: default;
+}

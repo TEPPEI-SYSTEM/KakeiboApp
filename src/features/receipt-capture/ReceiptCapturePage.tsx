@@ -1,10 +1,11 @@
 import { useState, type ChangeEvent } from 'react'
 import { useAuth } from '../../auth/AuthContext'
-import { appendTransaction } from '../../services/sheetsApi'
+import { appendTransactions } from '../../services/sheetsApi'
 import { uploadReceiptImage } from '../../services/driveApi'
 import { detectText } from '../../services/visionApi'
 import { SPREADSHEET_ID, DRIVE_FOLDER_ID } from '../../lib/config'
 import { getDeviceLabel } from '../../lib/device'
+import { localToday } from '../../lib/date'
 import { EXPENSE_CATEGORIES } from '../../lib/categories'
 import { guessCategory } from '../../lib/categoryRules'
 import { resizeImage } from './imageUtils'
@@ -13,8 +14,15 @@ import type { Transaction } from '../../types/transaction'
 
 type Step = 'idle' | 'processing' | 'review' | 'saving' | 'saved'
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
+interface ItemRow {
+  id: string
+  name: string
+  amount: string
+  category: string
+}
+
+function newItemRow(category: string, name = '', amount = ''): ItemRow {
+  return { id: crypto.randomUUID(), name, amount, category }
 }
 
 export default function ReceiptCapturePage() {
@@ -24,23 +32,35 @@ export default function ReceiptCapturePage() {
   const [imageBlob, setImageBlob] = useState<Blob | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 
-  const [date, setDate] = useState(today())
-  const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0])
-  const [amount, setAmount] = useState('')
+  const [date, setDate] = useState(localToday())
   const [storeName, setStoreName] = useState('')
-  const [memo, setMemo] = useState('')
+  const [ocrTotal, setOcrTotal] = useState<number | null>(null)
+  const [items, setItems] = useState<ItemRow[]>([newItemRow(EXPENSE_CATEGORIES[0])])
+
+  const itemsTotal = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
 
   function resetForm() {
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setStep('idle')
     setImageBlob(null)
     setPreviewUrl(null)
-    setDate(today())
-    setCategory(EXPENSE_CATEGORIES[0])
-    setAmount('')
+    setDate(localToday())
     setStoreName('')
-    setMemo('')
+    setOcrTotal(null)
+    setItems([newItemRow(EXPENSE_CATEGORIES[0])])
     setErrorMessage('')
+  }
+
+  function updateItem(id: string, patch: Partial<ItemRow>) {
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  }
+
+  function addItem() {
+    setItems((prev) => [...prev, newItemRow(prev[prev.length - 1]?.category ?? EXPENSE_CATEGORIES[0])])
+  }
+
+  function removeItem(id: string) {
+    setItems((prev) => (prev.length > 1 ? prev.filter((item) => item.id !== id) : prev))
   }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -67,10 +87,19 @@ export default function ReceiptCapturePage() {
       const text = await detectText(resized.base64)
       const parsed = parseReceiptText(text)
       if (parsed.date) setDate(parsed.date)
-      if (parsed.amount) setAmount(String(parsed.amount))
       if (parsed.storeName) setStoreName(parsed.storeName)
-      const guessed = guessCategory(parsed.storeName)
-      if (guessed) setCategory(guessed)
+      setOcrTotal(parsed.amount)
+
+      const storeCategory = guessCategory(parsed.storeName) ?? EXPENSE_CATEGORIES[0]
+      if (parsed.items.length > 0) {
+        setItems(
+          parsed.items.map((item) =>
+            newItemRow(guessCategory(item.name) ?? storeCategory, item.name, String(item.amount)),
+          ),
+        )
+      } else {
+        setItems([newItemRow(storeCategory, '', parsed.amount ? String(parsed.amount) : '')])
+      }
     } catch (err) {
       setErrorMessage(
         `文字の読み取りに失敗しました(${err instanceof Error ? err.message : '不明なエラー'})。金額などを手動で入力してください。`,
@@ -81,9 +110,8 @@ export default function ReceiptCapturePage() {
 
   async function handleSave() {
     if (!accessToken || !imageBlob) return
-    const amountNumber = Number(amount)
-    if (!amountNumber || amountNumber <= 0) {
-      setErrorMessage('金額を正しく入力してください')
+    if (items.some((item) => !(Number(item.amount) > 0))) {
+      setErrorMessage('すべての明細に金額を正しく入力してください')
       return
     }
 
@@ -91,19 +119,21 @@ export default function ReceiptCapturePage() {
     setErrorMessage('')
     try {
       const fileId = await uploadReceiptImage(DRIVE_FOLDER_ID, accessToken, imageBlob, `receipt-${Date.now()}.jpg`)
-      const transaction: Transaction = {
+      const createdAt = new Date().toISOString()
+      const device = getDeviceLabel()
+      const transactions: Transaction[] = items.map((item) => ({
         id: crypto.randomUUID(),
         date,
         type: 'expense',
-        category,
-        amount: amountNumber,
-        memo,
+        category: item.category,
+        amount: Number(item.amount),
+        memo: item.name,
         storeName,
         receiptDriveFileId: fileId,
-        createdAt: new Date().toISOString(),
-        device: getDeviceLabel(),
-      }
-      await appendTransaction(SPREADSHEET_ID, accessToken, transaction)
+        createdAt,
+        device,
+      }))
+      await appendTransactions(SPREADSHEET_ID, accessToken, transactions)
       setStep('saved')
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : '保存に失敗しました')
@@ -154,37 +184,59 @@ export default function ReceiptCapturePage() {
         </label>
 
         <label className="form-field">
-          分類
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
-            {EXPENSE_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <label className="form-field">
-          金額(円)
-          <input
-            type="number"
-            inputMode="numeric"
-            min="0"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-          />
-        </label>
-
-        <label className="form-field">
           店舗名(任意)
           <input type="text" value={storeName} onChange={(e) => setStoreName(e.target.value)} />
         </label>
 
-        <label className="form-field">
-          メモ(任意)
-          <input type="text" value={memo} onChange={(e) => setMemo(e.target.value)} />
-        </label>
+        <div>
+          <div className="placeholder-note" style={{ marginBottom: 8 }}>
+            明細(商品ごとに金額・分類を入力できます)
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {items.map((item) => (
+              <div className="item-row" key={item.id}>
+                <input
+                  type="text"
+                  placeholder="品目"
+                  value={item.name}
+                  onChange={(e) => updateItem(item.id, { name: e.target.value })}
+                />
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  placeholder="金額"
+                  value={item.amount}
+                  onChange={(e) => updateItem(item.id, { amount: e.target.value })}
+                />
+                <select value={item.category} onChange={(e) => updateItem(item.id, { category: e.target.value })}>
+                  {EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="item-remove"
+                  onClick={() => removeItem(item.id)}
+                  disabled={items.length === 1}
+                  aria-label="この明細を削除"
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+          <button type="button" onClick={addItem} style={{ marginTop: 8 }}>
+            + 明細を追加
+          </button>
+        </div>
+
+        <p className="placeholder-note">
+          明細合計: {itemsTotal.toLocaleString()}円
+          {ocrTotal !== null && ocrTotal !== itemsTotal && ` (レシート読み取りの合計: ${ocrTotal.toLocaleString()}円)`}
+        </p>
 
         {errorMessage && <p style={{ color: 'var(--expense)' }}>{errorMessage}</p>}
 

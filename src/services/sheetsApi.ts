@@ -49,11 +49,12 @@ export async function fetchTransactions(spreadsheetId: string, accessToken: stri
   return (data.values ?? []).map(rowToTransaction)
 }
 
-export async function appendTransaction(
+export async function appendTransactions(
   spreadsheetId: string,
   accessToken: string,
-  transaction: Transaction,
+  transactions: Transaction[],
 ): Promise<void> {
+  if (transactions.length === 0) return
   const range = `${SHEET_NAME}!A:J`
   await googleApiFetch(
     `${SHEETS_BASE}/${spreadsheetId}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED`,
@@ -61,7 +62,15 @@ export async function appendTransaction(
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ values: [transactionToRow(transaction)] }),
+      body: JSON.stringify({ values: transactions.map(transactionToRow) }),
     },
   )
+}
+
+export async function appendTransaction(
+  spreadsheetId: string,
+  accessToken: string,
+  transaction: Transaction,
+): Promise<void> {
+  await appendTransactions(spreadsheetId, accessToken, [transaction])
 }

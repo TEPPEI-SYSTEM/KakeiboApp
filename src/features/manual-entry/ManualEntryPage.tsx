@@ -3,17 +3,14 @@ import { useAuth } from '../../auth/AuthContext'
 import { appendTransaction } from '../../services/sheetsApi'
 import { SPREADSHEET_ID } from '../../lib/config'
 import { getDeviceLabel } from '../../lib/device'
+import { localToday } from '../../lib/date'
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from '../../lib/categories'
 import type { Transaction, TransactionType } from '../../types/transaction'
-
-function today(): string {
-  return new Date().toISOString().slice(0, 10)
-}
 
 export default function ManualEntryPage() {
   const { accessToken } = useAuth()
   const [type, setType] = useState<TransactionType>('expense')
-  const [date, setDate] = useState(today())
+  const [date, setDate] = useState(localToday())
   const [category, setCategory] = useState<string>(EXPENSE_CATEGORIES[0])
   const [amount, setAmount] = useState('')
   const [storeName, setStoreName] = useState('')
