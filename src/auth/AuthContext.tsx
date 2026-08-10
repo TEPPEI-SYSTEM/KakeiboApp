@@ -2,9 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { fetchGoogleProfile, loadGoogleIdentityScript, OAUTH_SCOPES, type GoogleProfile } from './googleAuth'
 import { checkSpreadsheetAccess } from '../services/sheetsApi'
 import { AccessDeniedError } from '../services/http'
+import { SPREADSHEET_ID } from '../lib/config'
 
 const SESSION_KEY = 'kakeibo_auth_session'
-const SPREADSHEET_ID = import.meta.env.VITE_SPREADSHEET_ID
 
 type AuthStatus =
   | 'initializing'
